@@ -24,7 +24,24 @@ export function hasExplicitCalendar(text: string): boolean {
 
 export function parseDateExpression(text: string, reference: Date): DateMatch | null {
   const match = chrono.parse(text, reference, { forwardDate: true })[0];
-  if (!match || match.index === undefined) return null;
+  if (!match || match.index === undefined) {
+    const hourOnly = /\b(?:at|by)\s+(1[0-2]|[1-9])\b/i.exec(text);
+    if (!hourOnly || hourOnly.index === undefined) return null;
+    const remainder = text.slice(hourOnly.index + hourOnly[0].length);
+    if (/^\s*(?:am|pm|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|\d{4})\b/i.test(remainder)) return null;
+    const date = new Date(reference.getTime());
+    date.setHours(Number(hourOnly[1]), 0, 0, 0);
+    return {
+      timestamp: date.getTime(),
+      index: hourOnly.index,
+      text: hourOnly[0],
+      hasSpecificTime: true,
+      dateOnly: false,
+      hasExplicitCalendar: false,
+      nextYearDueToForwardDate: false,
+      localTimeIssue: null,
+    };
+  }
   const date = match.start.date();
   if (!Number.isFinite(date.getTime())) return null;
   const hasSpecificTime = hasExplicitClock(match.text) || /\b(?:noon|midnight)\b/i.test(match.text);
