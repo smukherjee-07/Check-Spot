@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { LegacyListRecord } from '../../../db/schema';
 import type { TaskModel, TaskUpdate } from '../taskTypes';
 import TaskActions from './TaskActions';
 import TaskCard from './TaskCard';
 import CompletedTasks from './CompletedTasks';
+import { categorizeActiveTasks, nextLocalMidnight, type ActiveTaskCategory } from '../taskCategories';
 
 interface TaskListProps {
   tasks: TaskModel[];
@@ -21,8 +22,34 @@ interface TaskListProps {
 
 export default function TaskList({ tasks, lists, loading, onToggle, onUpdate, onDelete, onClearCompleted, onNotify, onError, onOpenNotes, countdowns }: TaskListProps) {
   const [actionsTask, setActionsTask] = useState<TaskModel | null>(null);
-  const activeTasks = useMemo(() => tasks.filter((task) => !task.done).sort((left, right) => right.priority - left.priority || left.createdAt - right.createdAt), [tasks]);
+  const [now, setNow] = useState(() => new Date());
+  const [expanded, setExpanded] = useState<Record<ActiveTaskCategory, boolean>>({ previous: false, today: true, later: false, noDueDate: false });
+  const activeGroups = useMemo(() => {
+    const groups = categorizeActiveTasks(tasks, now.getTime());
+    for (const group of Object.values(groups)) group.sort((left, right) => right.priority - left.priority || left.createdAt - right.createdAt);
+    return groups;
+  }, [tasks, now]);
+  const activeCount = Object.values(activeGroups).reduce((count, group) => count + group.length, 0);
   const completedTasks = useMemo(() => tasks.filter((task) => task.done).sort((left, right) => (right.doneAt ?? 0) - (left.doneAt ?? 0)), [tasks]);
+
+  useEffect(() => {
+    let timer = 0;
+    const refresh = () => {
+      const current = new Date();
+      setNow(current);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(refresh, Math.max(1, nextLocalMidnight(current) - current.getTime() + 25));
+    };
+    const resume = () => { if (!document.hidden) refresh(); };
+    refresh();
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('focus', resume);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('focus', resume);
+    };
+  }, []);
 
   async function toggle(task: TaskModel) {
     try {
@@ -47,9 +74,22 @@ export default function TaskList({ tasks, lists, loading, onToggle, onUpdate, on
     <>
       <section className="task-list" aria-label="Task list" aria-live="polite">
         {loading && <p className="empty" role="status">Loading tasks…</p>}
-        {!loading && !activeTasks.length && !completedTasks.length && <p className="empty">Nothing to do. Add a task below.</p>}
-        {!loading && activeTasks.map((task, index) => <TaskCard key={task.id} task={task} sequence={index + 1} onToggle={toggle} onActions={setActionsTask} onNotes={onOpenNotes} countdown={countdowns?.[task.id]} />)}
-        {!loading && <CompletedTasks tasks={completedTasks} startSequence={activeTasks.length + 1} onToggle={toggle} onActions={setActionsTask} onNotes={onOpenNotes} onClear={() => void clearCompleted()} countdowns={countdowns} />}
+        {!loading && <>
+          {(['previous', 'today', 'later', 'noDueDate'] as const).map((category) => {
+            const group = activeGroups[category];
+            const title = category === 'noDueDate' ? 'No due date' : category[0].toUpperCase() + category.slice(1);
+            const isExpanded = expanded[category];
+            return <section className="task-category" key={category} aria-label={`${title} tasks`}>
+              <h2 className="task-category-heading"><button className={`task-category-toggle${isExpanded ? '' : ' shut'}`} aria-expanded={isExpanded} onClick={() => setExpanded((state) => ({ ...state, [category]: !state[category] }))}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                <span>{title}</span><span className="task-category-count">{group.length}</span>
+              </button></h2>
+              {isExpanded && group.map((task, index) => <TaskCard key={task.id} task={task} sequence={index + 1} onToggle={toggle} onActions={setActionsTask} onNotes={onOpenNotes} countdown={countdowns?.[task.id]} />)}
+            </section>;
+          })}
+          {!activeCount && !completedTasks.length && <p className="empty">Nothing to do. Add a task below.</p>}
+          <CompletedTasks tasks={completedTasks} startSequence={activeCount + 1} onToggle={toggle} onActions={setActionsTask} onNotes={onOpenNotes} onClear={() => void clearCompleted()} countdowns={countdowns} />
+        </>}
       </section>
       <TaskActions
         task={actionsTask}
