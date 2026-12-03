@@ -69,6 +69,12 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 main { width: 100%; flex: 1; overflow-y: auto; overscroll-behavior: contain; }
 .task-area { padding-top: 6px; padding-bottom: 20px; }
 .task-list { padding-bottom: 10px; }
+.task-category-heading { margin: 5px 0 3px; }
+.task-category-toggle { display: flex; min-height: 40px; align-items: center; gap: 10px; padding: 6px 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; font: 400 1.05rem system-ui, sans-serif; text-align: left; }
+.task-category-toggle:hover { background: color-mix(in srgb, var(--border) 65%, transparent); }
+.task-category-toggle svg { width: 20px; height: 20px; color: var(--muted); transition: transform .15s ease; }
+.task-category-toggle.shut svg { transform: rotate(-90deg); }
+.task-category-count { min-width: 22px; padding: 2px 6px; border-radius: 99px; background: var(--border); color: var(--muted); font-size: .73rem; font-weight: 500; text-align: center; }
 .empty { margin: 40px 0; color: var(--muted); text-align: center; }
 .task-card { display: flex; min-height: 60px; align-items: center; gap: 8px; margin: 0 0 10px; padding: 8px 6px 8px 12px; border: 1px solid var(--border); border-left: 4px solid var(--border); border-radius: 14px; background: var(--surface); user-select: none; -webkit-user-select: none; transition: transform .12s, box-shadow .15s; animation: card-in .18s ease-out; }
 .task-card.priority { border-left-color: var(--priority); }
@@ -201,6 +207,69 @@ main { width: 100%; flex: 1; overflow-y: auto; overscroll-behavior: contain; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 .task-notes-button { min-height: 36px; padding-inline: 8px; color: var(--accent); font-size: .8rem; }
 .task-card.note-task-focus { outline: 3px solid var(--accent); outline-offset: 2px; }
+.calendar-main { width: 100%; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.calendar-workspace { width: min(100%, 1040px); margin: 0 auto; padding: 16px clamp(12px, 3vw, 28px) 24px; }
+.calendar-heading, .calendar-controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.calendar-heading h2 { margin: 0; color: var(--accent); font: 400 1.8rem Georgia, serif; }
+.calendar-heading p { margin: 3px 0 0; color: var(--muted); font-size: .85rem; }
+.calendar-controls { justify-content: flex-end; }
+.calendar-arrow { width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 50%; background: var(--surface); cursor: pointer; font-size: 1.5rem; line-height: 1; }
+.calendar-arrow:hover { border-color: var(--accent); }
+.calendar-month { margin: 18px 0 10px; font: 400 1.25rem Georgia, serif; text-align: center; }
+.calendar-month-button { display: inline-flex; min-height: 36px; align-items: center; gap: 8px; padding: 3px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text); cursor: pointer; font: inherit; }
+.calendar-month-button:hover { background: color-mix(in srgb, var(--border) 70%, transparent); }
+.calendar-month-button span { color: var(--muted); font: 500 1rem system-ui, sans-serif; }
+.calendar-month-picker { display: grid; grid-template-columns: 1fr; gap: 2px; }
+.calendar-month-picker .hint { margin-bottom: 0; }
+.calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); overflow: hidden; border: 1px solid var(--border); border-radius: 14px; background: var(--border); gap: 1px; }
+.calendar-weekday { display: grid; min-height: 36px; place-items: center; background: var(--surface); color: var(--muted); font-size: .78rem; font-weight: 600; }
+.calendar-weekday-short { display: none; }
+.calendar-day { position: relative; display: flex; min-width: 0; min-height: clamp(72px, 10vw, 112px); flex-direction: column; align-items: stretch; gap: 4px; overflow: hidden; padding: 7px; border: 0; background: var(--surface); color: var(--text); cursor: pointer; text-align: left; }
+.calendar-day:hover { background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+.calendar-day.outside { background: color-mix(in srgb, var(--background) 72%, var(--surface)); color: var(--muted); }
+.calendar-day.today .calendar-day-number { color: var(--accent); font-weight: 700; }
+.calendar-day.selected { box-shadow: inset 0 0 0 2px var(--accent); z-index: 1; }
+.calendar-day-number { display: grid; width: 26px; height: 26px; flex: none; place-items: center; border-radius: 50%; font-size: .82rem; }
+.calendar-day.today .calendar-day-number { background: var(--accent); color: #fff; }
+.calendar-day-tasks { display: grid; min-width: 0; gap: 3px; }
+.calendar-task-marker, .calendar-overflow { overflow: hidden; padding: 2px 5px; border-radius: 5px; background: color-mix(in srgb, var(--accent) 13%, var(--surface)); color: var(--text); font-size: .7rem; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+.calendar-task-marker.done { background: var(--background); color: var(--muted); text-decoration: line-through; }
+.calendar-overflow { background: transparent; color: var(--muted); }
+.calendar-mobile-count { display: none; }
+.calendar-status { color: var(--muted); font-size: .85rem; }
+.calendar-selected-tasks { display: grid; gap: 5px; }
+.calendar-selected-task { display: flex; min-width: 0; align-items: center; gap: 4px; border-bottom: 1px solid var(--border); }
+.calendar-open-task { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; padding: 8px 4px; border: 0; background: transparent; cursor: pointer; text-align: left; }
+.calendar-open-task span { overflow-wrap: anywhere; }
+.calendar-open-task small, .calendar-assign-item small { color: var(--muted); font-size: .75rem; }
+.calendar-selected-task.done .calendar-open-task span { color: var(--muted); text-decoration: line-through; }
+.calendar-selected-task .task-check { width: 36px; }
+.calendar-selected-task .check-circle { width: 21px; height: 21px; font-size: .8rem; }
+.calendar-selected-task .text-button { min-height: 36px; padding: 4px 6px; font-size: .76rem; }
+.calendar-create-form { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.calendar-create-row { display: flex; gap: 7px; }
+.calendar-create-row input { min-width: 0; flex: 1; }
+.sheet .calendar-reminder-toggle { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--text); cursor: pointer; }
+.sheet .calendar-reminder-toggle input { width: 18px; min-height: 18px; accent-color: var(--accent); }
+.calendar-assign { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.calendar-assign-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.calendar-assign-heading h3 { margin: 0; font-size: .9rem; font-weight: 500; }
+.calendar-assign-list { display: grid; max-height: 25dvh; gap: 6px; overflow: auto; margin-top: 6px; }
+.calendar-assign-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; }
+.calendar-assign-item span { min-width: 0; overflow-wrap: anywhere; }
+.calendar-assign-item small { flex: none; }
+@media (max-width: 520px) {
+  .calendar-workspace { padding: 12px 8px 18px; }
+  .calendar-weekday { min-height: 32px; }
+  .calendar-weekday-long { display: none; }
+  .calendar-weekday-short { display: inline; }
+  .calendar-day { min-height: clamp(52px, 13vw, 74px); align-items: center; padding: 4px 1px; }
+  .calendar-day-number { width: 25px; height: 25px; }
+  .calendar-day-tasks { display: none; }
+  .calendar-mobile-count { display: grid; min-width: 17px; height: 17px; place-items: center; padding: 0 4px; border-radius: 99px; background: color-mix(in srgb, var(--accent) 15%, var(--surface)); color: var(--accent); font-size: .65rem; }
+  .calendar-selected-task { gap: 2px; }
+  .calendar-selected-task .text-button { max-width: 75px; line-height: 1.15; }
+}
 @media (max-width: 680px) {
   .header-content { flex-wrap: wrap; }
   .primary-navigation { order: 3; width: 100%; justify-content: center; margin: 0; }
