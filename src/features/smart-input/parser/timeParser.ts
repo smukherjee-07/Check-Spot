@@ -16,7 +16,8 @@ const TIME_WITHOUT_MERIDIEM = /\bat\s+(\d{1,2})(?:(:|\.)(\d{2}))?\b|\b(?:by\s+)?
 
 export function explicitTimeIsAmbiguous(text: string): boolean {
   if (/\b(?:tonight|noon|midnight)\b/i.test(text)) return false;
-  const explicit = TIME_WITHOUT_MERIDIEM.exec(text);
+  const explicit = TIME_WITHOUT_MERIDIEM.exec(text)
+    ?? /\b(?:at|by)\s+(1[0-2]|[1-9])(?!\s*(?:am|pm|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?))\b/i.exec(text);
   if (!explicit) return false;
   if (TIME_WITH_MERIDIEM.test(text)) return false;
   const hour = Number(explicit[1] ?? explicit[4]);
