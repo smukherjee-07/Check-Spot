@@ -9,6 +9,8 @@ import TaskInput from '../features/tasks/components/TaskInput';
 import TaskList from '../features/tasks/components/TaskList';
 import type { TaskModel } from '../features/tasks/taskTypes';
 import { useTasks } from '../features/tasks/hooks/useTasks';
+import { useCalendarTasks } from '../features/calendar/hooks/useCalendarTasks';
+import CalendarWorkspace from '../features/calendar/components/CalendarWorkspace';
 import { reminderScheduler } from '../features/reminders/reminderRuntime';
 import { countdownLabel } from '../features/reminders/reminderScheduler';
 import type { ReminderSnapshot } from '../features/reminders/reminderTypes';
@@ -19,7 +21,7 @@ import { alarmSettingsService } from '../features/reminders/alarmSettingsService
 import { useRegisterSW } from 'virtual:pwa-register/react';
 
 type Theme = 'auto' | 'light' | 'dark';
-type AppView = 'tasks' | 'notes';
+type AppView = 'tasks' | 'calendar' | 'notes';
 const themes: Theme[] = ['auto', 'light', 'dark'];
 
 function savedTheme(): Theme {
@@ -55,6 +57,7 @@ export default function App() {
   const [reminders, setReminders] = useState<ReminderSnapshot>(() => reminderScheduler.getSnapshot());
   const lists = useLists();
   const tasks = useTasks(lists.currentListId);
+  const calendarTasks = useCalendarTasks();
   const dark = theme === 'dark' || (theme === 'auto' && systemDark);
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const closeListManager = useCallback(() => setListManagerOpen(false), []);
@@ -176,6 +179,12 @@ export default function App() {
     setView('tasks');
   }
 
+  function openCalendarView() {
+    if (notesDirty && !window.confirm('Leave without saving your note changes?')) return;
+    setNotesDirty(false);
+    setView('calendar');
+  }
+
   const error = view === 'tasks' ? lists.error ?? tasks.error : null;
   const countdowns = Object.fromEntries(reminders.upcoming.map((reminder) => [
     reminder.task.id,
@@ -189,6 +198,7 @@ export default function App() {
           <h1>Check Spot</h1>
           <nav className="primary-navigation" aria-label="Main navigation">
             <button className={`nav-button${view === 'tasks' ? ' selected' : ''}`} aria-current={view === 'tasks' ? 'page' : undefined} onClick={openTasksView}>Tasks</button>
+            <button className={`nav-button${view === 'calendar' ? ' selected' : ''}`} aria-current={view === 'calendar' ? 'page' : undefined} onClick={openCalendarView}>Calendar</button>
             <button className={`nav-button${view === 'notes' ? ' selected' : ''}`} aria-current={view === 'notes' ? 'page' : undefined} onClick={() => { setNotesTaskContextId(null); setView('notes'); }}>Notes</button>
           </nav>
           <div className="tools">
@@ -217,6 +227,8 @@ export default function App() {
       </>}
 
       {view === 'notes' && <main className="notes-main"><div className="wrap notes-main-wrap"><NotesWorkspace contextTaskId={notesTaskContextId} onOpenTask={(task) => void openTaskFromNote(task)} onClearTaskContext={() => setNotesTaskContextId(null)} onDirtyChange={setNotesDirty} /></div></main>}
+
+      {view === 'calendar' && <CalendarWorkspace tasks={calendarTasks.tasks} lists={lists.lists} loading={calendarTasks.loading || lists.loading} taskError={calendarTasks.error} currentListId={lists.currentListId} onCreate={calendarTasks.create} onUpdate={calendarTasks.update} onToggle={calendarTasks.toggleDone} onDelete={calendarTasks.deleteTask} onNotify={notify} onError={notify} />}
 
       {settingsOpen && <Sheet title="Settings" labelledBy="settings-title" onClose={closeSettings}>
         <h2 id="settings-title">Settings</h2><label>Theme</label>
