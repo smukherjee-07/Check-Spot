@@ -62,8 +62,8 @@ function formatDate(timestamp: number | null): string {
 export default function RecognitionPreview({ recognition, busy, onCancel, onConfirm }: RecognitionPreviewProps) {
   const [title, setTitle] = useState(recognition.title);
   const [titleEdited, setTitleEdited] = useState(false);
-  const [useDue, setUseDue] = useState(recognition.dueAt !== null);
-  const [useReminder, setUseReminder] = useState(recognition.remindAt !== null);
+  const [useDue, setUseDue] = useState(recognition.dueAt !== null || (recognition.candidateAt !== null && /\b(?:by|due|deadline)\b/i.test(recognition.source)));
+  const [useReminder, setUseReminder] = useState(recognition.remindAt !== null || (recognition.candidateAt !== null && /\bremind(?:\s+me)?\b/i.test(recognition.source)));
   const [dueValue, setDueValue] = useState(recognition.dateOnly
     ? localDateValue(recognition.dueAt ?? recognition.candidateAt)
     : localInputValue(recognition.dueAt ?? recognition.candidateAt));
