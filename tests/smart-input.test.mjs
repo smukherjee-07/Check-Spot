@@ -104,6 +104,17 @@ test('preserves ambiguous or invalid wording and flags past times rather than si
   assert.equal(invalid.title, 'Pay fees by February 30');
 });
 
+test('recognizes spoken and numeric hour-only due times for preview editing', () => {
+  for (const phrase of ['sleep by twelve', 'sleep by 12']) {
+    const result = parsed(phrase);
+    assert.equal(result.needsPreview, true);
+    assert.equal(result.suggestedTitle, 'sleep');
+    assert.equal(result.candidateAt, atLocal(2026, 12, 2, 12));
+    assert.equal(result.dueAt, null);
+    assert.match(result.ambiguity, /AM or PM/);
+  }
+});
+
 test('keeps date arithmetic on local calendar days across daylight-saving changes', () => {
   const previousTimezone = process.env.TZ;
   process.env.TZ = 'America/New_York';
