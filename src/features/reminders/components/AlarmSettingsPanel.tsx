@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { alarmEngine } from '../alarmEngine.ts';
 import { alarmSettingsService, MAX_SOUND_BYTES } from '../alarmSettingsService.ts';
-import { notificationSupport, requestNotificationPermission, type NotificationSupport } from '../notificationService.ts';
+import {
+  getNotificationSupport,
+  requestNotificationPermission,
+  type NotificationSupport,
+} from '../notificationService.ts';
 import { DEFAULT_ALARM_SETTINGS, type AlarmSettings, type AlarmTone } from '../reminderTypes.ts';
 
 interface AlarmSettingsPanelProps {
@@ -23,7 +27,7 @@ const supportedTypes = new Set(['audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/x
 
 export default function AlarmSettingsPanel({ alarmActive, onError, onNotify }: AlarmSettingsPanelProps) {
   const [settings, setSettings] = useState<AlarmSettings>(DEFAULT_ALARM_SETTINGS);
-  const [permission, setPermission] = useState<NotificationSupport>(() => notificationSupport());
+  const [permission, setPermission] = useState<NotificationSupport>('default');
   const [hasCustomSound, setHasCustomSound] = useState(false);
   const [busy, setBusy] = useState(false);
   const saveQueue = useRef(Promise.resolve());
@@ -35,6 +39,18 @@ export default function AlarmSettingsPanel({ alarmActive, onError, onNotify }: A
     }).catch((error: unknown) => onError(error instanceof Error ? error.message : 'Alarm settings could not be loaded.'));
     return () => { mounted = false; };
   }, [onError]);
+
+  useEffect(() => {
+    let mounted = true;
+
+    getNotificationSupport().then((status) => {
+      if (mounted) setPermission(status);
+    });
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   function update(changes: Partial<AlarmSettings>) {
     const next = { ...settings, ...changes };
@@ -87,8 +103,11 @@ export default function AlarmSettingsPanel({ alarmActive, onError, onNotify }: A
   }
 
   async function enableNotifications() {
-    try { setPermission(await requestNotificationPermission()); }
-    catch { setPermission(notificationSupport()); }
+    try {
+      setPermission(await requestNotificationPermission());
+    } catch {
+      setPermission(await getNotificationSupport());
+    }
   }
 
   return <div className="alarm-settings">
@@ -110,10 +129,10 @@ export default function AlarmSettingsPanel({ alarmActive, onError, onNotify }: A
     <p className="hint">Supported audio files up to 10 MB. The file stays on this device.</p>
     <button className="button" disabled={busy || alarmActive || (settings.tone === 'custom' && !hasCustomSound)} onClick={() => void preview()}>Test alarm sound</button>
 
-    <h3>Browser notifications</h3>
+    <h3>Notifications</h3>
     {permission === 'unsupported'
       ? <p className="hint">Notifications are not supported here. The in app alarm will still appear while Check Spot is open.</p>
-      : <><p className="hint">Enable notifications to see browser alerts when reminders become due while Check Spot is in the background, where supported. They do not guarantee alarm playback when Check Spot is closed.</p>
+      : <><p className="hint">Enable notifications to see system notifications when reminders become due while Check Spot is in the background, where supported. They do not guarantee alarm playback when Check Spot is closed.</p>
         <p className="notification-status">Permission: {permission}</p>
         {permission === 'default' && <button className="button" onClick={() => void enableNotifications()}>Enable notifications</button>}
         {permission === 'denied' && <p className="hint">Notifications are blocked in browser settings. You can still use the in app alarm while it is open.</p>}
