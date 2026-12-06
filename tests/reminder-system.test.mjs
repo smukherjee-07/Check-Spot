@@ -48,6 +48,7 @@ function schedulerFixture(seedTasks = [], seedStates = {}) {
   let stopCalls = 0;
   let listRequests = 0;
   const notifications = [];
+  const nativeSyncs = [];
   const timers = new Map();
   let timerId = 0;
   const scheduler = new ReminderScheduler({
@@ -60,6 +61,7 @@ function schedulerFixture(seedTasks = [], seedStates = {}) {
     isPlaying: () => playing,
     stopAlarm: () => { if (playing) stopCalls += 1; playing = false; },
     notify: (item) => { notifications.push(item.id); return true; },
+    syncNativeReminders: async (reminders) => { nativeSyncs.push(structuredClone(reminders)); },
     now: () => now,
     setTimer: (callback, delay) => { const id = ++timerId; timers.set(id, { callback, delay }); return id; },
     clearTimer: (id) => timers.delete(id),
@@ -78,6 +80,7 @@ function schedulerFixture(seedTasks = [], seedStates = {}) {
     window: globalThis.window,
     document: globalThis.document,
     notifications,
+    nativeSyncs,
     timers,
     cleanup: () => { stop(); restore(); },
   };
@@ -108,6 +111,22 @@ test('scheduler ignores dueAt, schedules a future remindAt once, and prevents du
     assert.equal(fixture.playCalls, 1);
     assert.deepEqual(fixture.notifications, ['future']);
     assert.equal(fixture.states.future.notified, true);
+  } finally { fixture.cleanup(); }
+});
+
+test('native reminder registration remains active after the frontend has notified', async () => {
+  const fixture = schedulerFixture([task('both-channels', 1_060_000)]);
+  try {
+    await fixture.scheduler.refresh();
+    fixture.setNow(1_060_000);
+    await fixture.scheduler.refresh();
+    assert.deepEqual(fixture.notifications, ['both-channels']);
+    assert.deepEqual(fixture.nativeSyncs.at(-1), [{
+      taskId: 'both-channels',
+      title: 'Task both-channels',
+      reminderAt: 1_060_000,
+      scheduledAt: 1_060_000,
+    }]);
   } finally { fixture.cleanup(); }
 });
 
@@ -218,6 +237,39 @@ test('scheduler stop clears its shared timer and removes lifecycle listeners', a
   fixture.window.dispatchEvent(new Event('focus'));
   await Promise.resolve();
   assert.equal(fixture.listRequests, requests);
+});
+
+test('native sync error is not cleared by end-of-reconcile onError(null)', async () => {
+  const restore = installLifecycleMocks();
+  let now = 1_000_000;
+  let tasks = [task('fail-sync', 900_000)];
+  let states = {};
+  const onErrorCalls = [];
+  const scheduler = new ReminderScheduler({
+    listTasks: async () => tasks,
+    getStates: async () => structuredClone(states),
+    saveStates: async (next) => { states = structuredClone(next); },
+    getSettings: async () => ({ tone: 'classic', volume: 0.5, snoozeMinutes: 5 }),
+    getCustomSound: async () => undefined,
+    playAlarm: async () => {},
+    isPlaying: () => false,
+    stopAlarm: () => {},
+    notify: (item) => { return true; },
+    syncNativeReminders: async () => { throw new Error('IPC bridge unavailable'); },
+    onError: (message) => { onErrorCalls.push(message); },
+    now: () => now,
+    setTimer: (callback, delay) => { const id = setTimeout(callback, delay); return id; },
+    clearTimer: (id) => clearTimeout(id),
+  });
+  const stop = scheduler.start();
+  try {
+    await scheduler.refresh();
+    assert.ok(onErrorCalls.some((msg) => msg === 'IPC bridge unavailable'), 'sync error should be reported');
+    assert.ok(!onErrorCalls.includes(null), 'onError(null) should not clear sync error');
+  } finally {
+    stop();
+    restore();
+  }
 });
 
 test('audio settings preserve legacy kv fields and custom sound Blobs through replace and remove', async () => {
