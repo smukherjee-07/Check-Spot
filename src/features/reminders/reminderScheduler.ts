@@ -2,6 +2,8 @@ import type { TaskModel } from '../tasks/taskTypes.ts';
 import { subscribeTaskChanges } from '../tasks/taskEvents.ts';
 import type { AlarmSettings, AlarmReminder, ReminderSnapshot, ReminderStateMap } from './reminderTypes.ts';
 import { DEFAULT_ALARM_SETTINGS } from './reminderTypes.ts';
+import type { NativeReminder } from './nativeReminderService.ts';
+import { invoke } from '@tauri-apps/api/core';
 
 export interface ReminderSchedulerDependencies {
   listTasks: () => Promise<TaskModel[]>;
@@ -15,6 +17,7 @@ export interface ReminderSchedulerDependencies {
   stopAlarm: () => void;
   disposeAlarm?: () => void | Promise<void>;
   notify: (task: TaskModel, reminderAt: number) => boolean;
+  syncNativeReminders?: (reminders: NativeReminder[]) => Promise<void>;
   now?: () => number;
   setTimer?: (callback: () => void, delay: number) => number;
   clearTimer?: (handle: number) => void;
@@ -22,6 +25,25 @@ export interface ReminderSchedulerDependencies {
 }
 
 const UPDATE_INTERVAL = 30_000;
+
+const DIAG_KEY = 'check-spot-reminder-diag';
+
+function diag(entry: string): void {
+  const record = { ts: Date.now(), entry };
+  void invoke('write_reminder_frontend_diag', { entry }).catch(() => {
+    // Diagnostic export is best effort and must never interrupt scheduling.
+  });
+  try {
+    const existing = window.localStorage.getItem(DIAG_KEY);
+    const log = existing ? JSON.parse(existing) : [];
+    if (!Array.isArray(log)) return;
+    log.push(record);
+    if (log.length > 200) log.splice(0, log.length - 200);
+    window.localStorage.setItem(DIAG_KEY, JSON.stringify(log));
+  } catch {
+    // Diagnostics must never break the scheduler.
+  }
+}
 
 export function countdownLabel(targetAt: number, now: number): string | null {
   const remaining = targetAt - now;
@@ -66,6 +88,7 @@ export class ReminderScheduler {
   start(): () => void {
     if (!this.running) {
       this.running = true;
+      diag('stage1_start_called');
       this.unsubTaskChanges = subscribeTaskChanges(() => { void this.refresh(); });
       document.addEventListener('visibilitychange', this.onResume);
       window.addEventListener('focus', this.onResume);
@@ -131,8 +154,13 @@ export class ReminderScheduler {
   private async reconcile(): Promise<void> {
     if (!this.running) return;
     const now = this.now();
+    diag('stage2_reconcile_executed');
     const [tasks, savedStates] = await Promise.all([this.dependencies.listTasks(), this.dependencies.getStates()]);
+    diag(`stage3_listTasks_returned count=${tasks.length}`);
     const pendingTasks = tasks.filter((task) => !task.done && task.remindAt !== null && Number.isFinite(task.remindAt));
+    diag(`stage4_pending_filter count=${pendingTasks.length} doneTasks=${tasks.filter(t => t.done).length} nullRemind=${tasks.filter(t => t.remindAt === null).length}`);
+    console.log('[Reminder Debug] All tasks:', tasks);
+    console.log('[Reminder Debug] Pending tasks:', pendingTasks);
     const nextStates: ReminderStateMap = {};
     for (const task of pendingTasks) {
       const previous = savedStates[task.id];
@@ -153,6 +181,42 @@ export class ReminderScheduler {
     }
 
     const settings = await this.dependencies.getSettings().catch(() => DEFAULT_ALARM_SETTINGS);
+
+    // Sync native reminders with Rust before the in-app alarm consumes them.
+    // This ensures Windows Scheduled Tasks are registered for upcoming reminders
+    // even if the foreground alarm fires first and marks the reminder as notified.
+    let syncError: string | null = null;
+    try {
+        const nativeReminders: NativeReminder[] = pendingTasks.flatMap((task) => {
+            const state = nextStates[task.id];
+
+            if (!state) return [];
+            if (state.dismissed) return [];
+
+            return [{
+                taskId: task.id,
+                title: task.title,
+                reminderAt: task.remindAt!,
+                scheduledAt: state.snoozeUntil ?? task.remindAt!,
+            }];
+        });
+        diag(`stage5_nativeReminders count=${nativeReminders.length}`);
+        console.log('[Reminder Debug] Sending to Rust:', nativeReminders);
+
+        diag(`stage6_syncNativeReminders available=${typeof this.dependencies.syncNativeReminders === 'function'}`);
+        if (typeof this.dependencies.syncNativeReminders !== 'function') {
+            syncError = 'Native reminder sync is not available.';
+            this.dependencies.onError?.(syncError);
+        } else {
+            await this.dependencies.syncNativeReminders(nativeReminders);
+            console.log('[Reminder Debug] Rust sync completed.');
+        }
+    } catch (error) {
+        syncError = error instanceof Error ? error.message : 'Native reminder sync failed.';
+        console.error('[Reminder Debug] Rust sync failed:', error);
+        this.dependencies.onError?.(syncError);
+    }
+
     for (const reminder of due) {
       const state = nextStates[reminder.task.id];
       if (!state.notified && this.dependencies.notify(reminder.task, reminder.task.remindAt!)) {
@@ -161,10 +225,12 @@ export class ReminderScheduler {
       }
     }
     if (statesChanged) await this.dependencies.saveStates(nextStates);
+
     this.states = nextStates;
     const visibleDue = document.hidden ? [] : due;
     this.active = visibleDue;
-    this.dependencies.onError?.(null);
+    if (!syncError) this.dependencies.onError?.(null);
+    diag('stage10_reconcile_completed');
     this.publish({ now, active: visibleDue, upcoming: upcoming.sort((a, b) => a.scheduledAt - b.scheduledAt), audioError: null });
 
     if (due.length && !document.hidden) {
