@@ -1,4 +1,5 @@
 import { taskService } from '../tasks/taskService.ts';
+import { syncNativeReminders } from './nativeReminderService.ts';
 import { alarmSettingsService } from './alarmSettingsService.ts';
 import { alarmEngine } from './alarmEngine.ts';
 import { notifyReminder } from './notificationService.ts';
@@ -16,6 +17,7 @@ export const reminderScheduler = new ReminderScheduler({
   stopAlarm: () => alarmEngine.stop(),
   disposeAlarm: () => alarmEngine.dispose(),
   notify: notifyReminder,
+  syncNativeReminders,
   onError: (message) => {
     if (message) console.warn(`Reminder scheduling: ${message}`);
   },
