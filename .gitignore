@@ -3,3 +3,6 @@ dist/
 *.tsbuildinfo
 .vite/
 /src-tauri/gen/android/keystore.properties
+src-tauri/tauri.android.conf.json
+
+src-tauri/gen/
