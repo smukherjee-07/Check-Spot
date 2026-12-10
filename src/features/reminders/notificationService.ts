@@ -6,6 +6,7 @@ import {
   sendNotification,
 } from '@tauri-apps/plugin-notification';
 import type { TaskModel } from '../tasks/taskTypes.ts';
+import { nativePlatform } from './nativeReminderService.ts';
 
 export type NotificationSupport = 'unsupported' | NotificationPermission;
 
@@ -39,6 +40,11 @@ export async function requestNotificationPermission(): Promise<NotificationSuppo
 export function notifyReminder(task: TaskModel, reminderAt: number): boolean {
   try {
     if (isTauri()) {
+      const platform = nativePlatform();
+      if (platform === 'windows' || platform === 'android') {
+        return true;
+      }
+
       sendNotification({
         title: 'Check Spot reminder',
         body: task.title,
